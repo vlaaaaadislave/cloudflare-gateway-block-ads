@@ -2,11 +2,19 @@ name: Block ads update
 
 on:
   workflow_dispatch:
+    inputs:
+      simulate_failure:
+        description: 'Навмисний збій для перевірки бота'
+        type: boolean
+        default: false
   schedule:
-    - cron: '0 * * * *'
+    - cron: '0 */12 * * *'
   push:
     branches:
       - '**'
+
+permissions:
+  contents: write
 
 jobs:
   block_ads_update:
@@ -14,6 +22,12 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+
+      - name: Fault injection
+        if: ${{ inputs.simulate_failure }}
+        run: |
+          echo "Навмисна помилка для перевірки бота"
+          exit 1
 
       - name: Run the script
         env:
@@ -24,15 +38,20 @@ jobs:
           chmod +x block_ads.sh
           ./block_ads.sh
 
-      - name: Send Telegram notification on failure
+      - name: Notify Telegram on failure
         if: failure()
-        uses: appleboy/telegram-action@master
-        with:
-          to: ${{ secrets.TELEGRAM_TO }}
-          token: ${{ secrets.TELEGRAM_TOKEN }}
-          message: |
-            🚨
-            Все поломалось!
-            О нет!
-            Cloudflare AdBlock не работает!
-            Скрипт не смог обновить списки!
+        env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          LOG="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          EVENT_TIME="$(TZ=Europe/Kyiv date '+%d.%m.%Y %H:%M:%S')"
+          TEXT="⚠️ Збій оновлення Cloudflare AdBlock
+          Репозиторій: $GITHUB_REPOSITORY
+          Гілка: $GITHUB_REF_NAME
+          Час події: $EVENT_TIME
+          Лог: $LOG"
+          curl -fsS -o /dev/null \
+               --data-urlencode "chat_id=$TG_CHAT_ID" \
+               --data-urlencode "text=$TEXT" \
+               "https://api.telegram.org/bot$TG_TOKEN/sendMessage"
