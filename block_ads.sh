@@ -5,7 +5,7 @@ API_TOKEN="$API_TOKEN"
 ACCOUNT_ID="$ACCOUNT_ID"
 PREFIX="Block ads"
 MAX_LIST_SIZE=1000
-MAX_LISTS=350
+MAX_LISTS=100
 MAX_RETRIES=10
 
 # Define error function
@@ -22,26 +22,12 @@ function silent_error() {
     exit 0
 }
 
-# Download and parse AdGuard DNS filter for DOMAINS safely
-echo "Downloading AdGuard list for domains..."
-curl -sSfL --retry "$MAX_RETRIES" --retry-all-errors "https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt" | \
-    tr -d '\r' | \
-    grep -vE '^[[:space:]]*[!#@]' | \
-    sed 's/\$.*//g' | \
-    sed -E 's/^\|+//g' | \
-    sed -E 's/\|+$//g' | \
-    sed 's/\^$//g' | \
-    sed 's/\^//g' | \
-    grep -vE '[/:]' | \
-    grep -v '\*' | \
-    grep '\.' | \
-    sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | \
-    grep -v '^$' | \
-    grep -vE '^[.-]' | \
-    grep -vE '[.-]$' | \
-    grep -vE '\.\.' | \
-    grep -vE '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | \
-    sort -u > adguard_domains.txt || silent_error "Failed to download the domains list"
+# Завантаження OISD small замість AdGuard DNS filter
+echo "Downloading OISD small list..."
+curl -sSfL --retry "$MAX_RETRIES" --retry-all-errors \
+    "https://small.oisd.nl/domainswild2" -o downloaded_raw.txt \
+    || error "Failed to download the domains list"
+grep -vE '^[[:space:]]*(#|$)' downloaded_raw.txt | sort -u > adguard_domains.txt
 
 echo "Clean domains remaining: $(wc -l < adguard_domains.txt)"
 
